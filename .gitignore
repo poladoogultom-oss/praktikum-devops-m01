@@ -13,3 +13,7 @@ minggu-03/lab-git/
 Thumbs.db
 *.swp
 .env
+
+.venv/
+__pycache__/
+*.pyc

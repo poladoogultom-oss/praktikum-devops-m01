@@ -1,0 +1,39 @@
+# Workflow CI proyek Sentra (Brian - M09)
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# Prinsip least privilege: token hanya boleh baca repository
+permissions:
+  contents: read
+
+jobs:
+  lint-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Ambil kode repository
+        uses: actions/checkout@v7
+
+      - name: Siapkan lingkungan Python 3.11
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Jalankan lint dan unit test
+        run: ./ci.sh lint test
+
+  build-smoke:
+    needs: lint-test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Ambil kode repository
+        uses: actions/checkout@v7
+
+      - name: Bangun image dan uji smoke test
+        run: ./ci.sh build smoke
