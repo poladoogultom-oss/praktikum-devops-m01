@@ -55,7 +55,7 @@ if [ -f "$PID_FILE" ]; then
   if kill -0 "$pid" 2>/dev/null; then
     kill "$pid" 2>/dev/null || true
     sleep 1
-    kill -0 "$pid" 2>/dev/null && kill -9 "$pid" 2>/dev/null || true
+    if kill -0 "$pid" 2>/dev/null; then kill -9 "$pid" 2>/dev/null || true; fi
     log "Aplikasi dihentikan (PID $pid)."
   else
     log "PID $pid sudah tidak aktif."
