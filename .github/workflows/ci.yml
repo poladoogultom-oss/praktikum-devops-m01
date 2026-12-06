@@ -1,15 +1,22 @@
-# Workflow CI proyek Sentra (Brian - M09)
+# Workflow CI/CD Sentra - Minggu 10 (Brian)
 name: CI
 
 on:
   push:
     branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["**.md", "docs/**"]
   pull_request:
     branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
 
-# Prinsip least privilege: token hanya boleh baca repository
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lint-test:
