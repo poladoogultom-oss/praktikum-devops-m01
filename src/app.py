@@ -1,40 +1,58 @@
-"""Aplikasi studi kasus PT Sentra Digital Batam.
-
-Tidak ada konfigurasi yang "hidup di kepala developer":
-  - PORT dibaca dari environment (default 5000)
-  - BUILD_ID dibaca dari environment (disuntikkan pipeline/setup.sh)
-  - Dependensi dikunci di requirements.txt
-
-Tujuan praktikum: membuktikan bahwa aplikasi yang sama bisa dijalankan
-di mesin Dev dan mesin Ops *tanpa* instruksi manual, asalkan lingkungannya
-didefinisikan sebagai kode.
-"""
-
-from flask import Flask, jsonify
-import os, datetime
-
+import datetime
+import os
+import re
+import redis
+from flask import Flask, jsonify, request
 app = Flask(__name__)
-
 BUILD = os.getenv("BUILD_ID", "dev-local")
-PORT = int(os.getenv("PORT", "5000"))
-
-
+POLA_HALAMAN = re.compile(r"[a-z0-9-]{1,32}")
+def kunci_kunjungan(halaman):
+    """Membentuk nama key Redis untuk penghitung kunjungan halaman."""
+    if not POLA_HALAMAN.fullmatch(halaman):
+        raise ValueError(f"nama halaman tidak valid: {halaman!r}")
+    return f"sentra:kunjungan:{halaman}"
+def buat_klien():
+    return redis.Redis(
+        host=os.getenv("REDIS_HOST", "127.0.0.1"),
+        port=int(os.getenv("REDIS_PORT", "6379")),
+        db=int(os.getenv("REDIS_DB", "0")),
+        socket_timeout=2,
+        decode_responses=True,
+    )
+def klien():
+    # Dependency injection: test menyuntikkan fake/mock/Redis uji via app.config.
+    if app.config.get("REDIS_KLIEN") is None:
+        app.config["REDIS_KLIEN"] = buat_klien()
+    return app.config["REDIS_KLIEN"]
 @app.route("/")
 def index():
     return jsonify(
-        service="sentra-digital-batam-v2",
-        status="running-v3",
+        service="sentra-digital-batam",
+        status="running",
         build=BUILD,
         time=datetime.datetime.now().isoformat(timespec="seconds"),
     )
-
-
 @app.route("/health")
 def health():
     return jsonify(status="ok"), 200
 
 
+@app.route("/kunjungan/<halaman>", methods=["GET", "POST"])
+def kunjungan(halaman):
+    try:
+        kunci = kunci_kunjungan(halaman)
+    except ValueError:
+        return jsonify(error="nama halaman tidak valid"), 400
+    try:
+        if request.method == "POST":
+            total = klien().incr(kunci)
+        else:
+            total = int(klien().get(kunci) or 0)
+    except redis.exceptions.RedisError:
+        return jsonify(error="penyimpanan tidak tersedia"), 503
+    return jsonify(halaman=halaman, total=total)
 if __name__ == "__main__":
-    # Di-bind ke 127.0.0.1: pada jaringan laboratorium bersama, bind ke
-    # 0.0.0.0 akan mengekspos layanan ke seluruh kelas.
-    app.run(host=os.getenv("HOST", "127.0.0.1"), port=PORT)
+    app.run(
+        host=os.getenv("HOST", "127.0.0.1"),
+        port=int(os.getenv("PORT", "5000")),
+    )
